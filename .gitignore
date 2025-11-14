@@ -1,0 +1,16 @@
+data/
+data/*.zst
+data/*_comments.csv
+data/*_sub.csv
+data/*_comments
+data/*_submissions
+*.zip
+*.gz
+*.tar
+*.7z
+*.pkl
+*.json
+*.txt
+results/
+results2/
+_pycache_/
