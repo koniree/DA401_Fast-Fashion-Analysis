@@ -44,31 +44,58 @@ CAMPAIGN_PERIODS = {
 def load_and_prepare_data(file_path):
     """Load Reddit data and prepare for time series analysis."""
     print(f"Loading data from {file_path}...")
-    df = pd.read_csv(file_path)
     
-    # Convert timestamp
-    if 'created_utc' in df.columns:
-        if df['created_utc'].dtype == 'int64':
-            df['date'] = pd.to_datetime(df['created_utc'], unit='s')
+    try:
+        df = pd.read_csv(file_path, encoding='utf-8')
+    except UnicodeDecodeError:
+        print("UTF-8 encoding failed, trying Windows encoding...")
+        df = pd.read_csv(file_path, encoding='cp1252')
+    
+    print(f"Loaded {len(df):,} rows")
+    print(f"Columns found: {', '.join(df.columns.tolist())}")
+    
+    # Convert timestamp - try multiple possible column names
+    date_col = None
+    for possible_col in ['date', 'created_utc', 'date_iso', 'timestamp', 'created']:
+        if possible_col in df.columns:
+            date_col = possible_col
+            print(f"Found date column: '{date_col}'")
+            break
+    
+    if date_col is None:
+        print("\nERROR: No date column found!")
+        print("Expected one of: 'date', 'created_utc', 'date_iso', 'timestamp', 'created'")
+        print(f"Your columns: {', '.join(df.columns.tolist())}")
+        raise ValueError("No date column found in CSV file")
+    
+    # Convert to datetime
+    print(f"Converting '{date_col}' to datetime...")
+    if date_col == 'created_utc' or date_col == 'timestamp':
+        # Try as unix timestamp first
+        if df[date_col].dtype in ['int64', 'float64']:
+            df['date'] = pd.to_datetime(df[date_col], unit='s')
         else:
-            df['date'] = pd.to_datetime(df['created_utc'])
-    elif 'date_iso' in df.columns:
-        df['date'] = pd.to_datetime(df['date_iso'])
+            df['date'] = pd.to_datetime(df[date_col])
     else:
-        df['date'] = pd.to_datetime(df['date'])
+        df['date'] = pd.to_datetime(df[date_col])
+    
+    print(f"Date conversion successful!")
+    print(f"Date range: {df['date'].min()} to {df['date'].max()}")
     
     # Get text for analysis
     if 'title' in df.columns and 'selftext' in df.columns:
         df['text'] = df['title'].fillna('') + ' ' + df['selftext'].fillna('')
+        print("Created 'text' column from 'title' + 'selftext'")
     elif 'body' in df.columns:
         df['text'] = df['body'].fillna('')
+        print("Using 'body' column as 'text'")
+    elif 'text' in df.columns:
+        print("Using existing 'text' column")
     else:
-        print("Warning: No text columns found")
+        print("WARNING: No text columns found (title/selftext/body)")
         df['text'] = ''
     
-    print(f"Loaded {len(df):,} posts")
-    print(f"Date range: {df['date'].min().date()} to {df['date'].max().date()}")
-    
+    print(f"\nData loading complete: {len(df):,} posts")
     return df
 
 
@@ -112,24 +139,45 @@ def prepare_time_series_data(df, brand=None, frequency='W'):
     # Filter for specific brand if specified
     if brand:
         brand_col = f'mentions_{brand.replace(" ", "_").replace("&", "and")}'
+        if brand_col not in df.columns:
+            print(f"Warning: Brand column '{brand_col}' not found")
+            return None
         df_filtered = df[df[brand_col] == 1].copy()
+        print(f"  Filtered to {len(df_filtered):,} posts for brand '{brand}'")
     else:
         df_filtered = df.copy()
+        print(f"  Using all {len(df_filtered):,} posts")
     
     # Check if we have any data
     if len(df_filtered) == 0:
+        print(f"  ERROR: No data after filtering!")
+        return None
+    
+    # Verify date column exists
+    if 'date' not in df_filtered.columns:
+        print(f"  ERROR: 'date' column not found in DataFrame!")
+        print(f"  Available columns: {', '.join(df_filtered.columns.tolist())}")
         return None
     
     # Set date as index
-    df_filtered = df_filtered.set_index('date')
+    print(f"  Setting 'date' as index...")
+    try:
+        df_filtered = df_filtered.set_index('date')
+    except Exception as e:
+        print(f"  ERROR setting date as index: {e}")
+        return None
     
     # Aggregate by time period
+    print(f"  Resampling by {frequency}...")
     ts_data = pd.DataFrame()
     ts_data['post_count'] = df_filtered.resample(frequency).size()
     
     # Check if resample produced any data
     if len(ts_data) == 0:
+        print(f"  ERROR: Resample produced no data!")
         return None
+    
+    print(f"  Created {len(ts_data)} time periods")
     
     if 'score' in df_filtered.columns:
         ts_data['avg_score'] = df_filtered['score'].resample(frequency).mean()
@@ -154,9 +202,10 @@ def prepare_time_series_data(df, brand=None, frequency='W'):
     
     # Verify we have a DatetimeIndex after resample
     if not isinstance(ts_data.index, pd.DatetimeIndex):
-        print(f"Warning: After resample, got {type(ts_data.index)} instead of DatetimeIndex")
+        print(f"  WARNING: After resample, got {type(ts_data.index)} instead of DatetimeIndex")
         return None
     
+    print(f"  ✓ Time series prepared successfully")
     return ts_data
 
 
@@ -637,6 +686,16 @@ def main():
     # Overall ITS analysis
     print("\n--- OVERALL DISCOURSE TRENDS ---")
     ts_data = prepare_time_series_data(df, brand=None, frequency='W')
+    
+    if ts_data is None or len(ts_data) < 10:
+        print(f"ERROR: Insufficient overall data for ITS analysis (got {len(ts_data) if ts_data is not None else 0} time periods)")
+        print("Please check:")
+        print("  1. Does your CSV have a 'date' column?")
+        print("  2. Are dates in a valid format?")
+        print("  3. Do you have at least 10 weeks of data?")
+        import sys
+        sys.exit(1)
+    
     ts_data = create_intervention_variables(ts_data, CAMPAIGN_PERIODS)
     
     # Test stationarity

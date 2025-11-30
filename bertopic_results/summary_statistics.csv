@@ -1,0 +1,2 @@
+total_documents,num_topics,outliers,campaign_documents,normal_documents,date_range
+10000,29,4558,122,9878,2010-09-13 00:00:00 to 2024-12-31 00:00:00
