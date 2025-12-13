@@ -22,7 +22,7 @@
 ### Methods
 
 * Interrupted Time Series (ITS)
-* VADER sentiment analysis
+* BERTopic sentiment analysis
 * Behavioral language classification
 * Engagement-weighted discourse intensity
 
@@ -50,6 +50,7 @@
 4. Combine all data into master datasets (combine_csv.py)
 5. Perform campaign impact analysis (campaign_analysis.py)
 6. Run ITS segmented regression (its_analysis.py)
+7. Run BERTopic analysis (reddit_bertopic_analysis.py)
 7. Produce summary files and visualizations
 ```
 
@@ -90,6 +91,11 @@
 * Generates counterfactual predictions
 * Outputs brand-specific and overall ITS visualizations
 
+### `reddit_bertopic_analysis`: BERTopic Analysis
+
+* Generates embeddings, reduces dimensions (UMAP), and clusters posts (HDBSCAN) to produce BERTopic topics and document–topic assignments.
+* Analyzes campaign vs. non-campaign differences by computing topic shifts, coherence, diversity, and weekly evolution.
+
 ---
 
 ## Project Structure
@@ -107,8 +113,9 @@ fast-fashion-analysis/
 │   ├── get_data.py
 │   ├── combine_csv.py
 │   ├── campaign_analysis.py
-│   └── its_analysis.py
-│
+│   ├── its_analysis.py   
+│   └── reddit_bertopic_analysis.py
+│   
 └── results/
     ├── summary outputs
     ├── ITS models
@@ -149,10 +156,6 @@ Segmented regression estimates indicate:
 ---
 
 ## Future Work
-
-### Advanced Modeling
-
-* BERTopic for thematic analysis
 
 ### Cross-Platform Expansion
 
